@@ -350,11 +350,9 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
                 const inActionFade =
                   smoothBlend &&
                   transitionStartRef.current > 0 &&
-                  transElapsed < 220 &&
+                  transElapsed < 180 &&
                   prevFrameCanvasRef.current;
-                const actionProgress = inActionFade ? Math.min(1, transElapsed / 220) : 1;
-                // Zero-flicker Porter-Duff crossfade: at least one layer is always at alpha = 1.0
-                // so overlapping opaque pixels stay strictly at 100% opacity with zero dip/flicker!
+                const actionProgress = inActionFade ? Math.min(1, transElapsed / 180) : 1;
                 const prevActionAlpha = inActionFade
                   ? Math.min(1, (1 - actionProgress) * 2)
                   : 0;
@@ -369,16 +367,15 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
                   ctx.restore();
                 }
 
-                if (smoothBlend && currIndex !== nextIndex && frac > 0.35) {
-                  // Zero-flicker 60fps crossfade over the last 65% of each frame slot:
-                  // First half: curr=1.0, next fades 0->1; Second half: next=1.0, curr fades 1->0.
-                  // Combined overlapping opacity is mathematically 1.000 at every instant!
-                  const t = (frac - 0.35) / 0.65;
+                // Avoid double-vision ghosting on fast running legs; on calm/normal actions,
+                // apply a brief ~18% edge micro-crossfade (~35-50ms at 60fps) so transitions
+                // feel silky without lingering double limbs!
+                const isFastLocomotion = clipId === "drag_right" || clipId === "drag_left";
+                if (smoothBlend && !isFastLocomotion && currIndex !== nextIndex && frac > 0.82) {
+                  const t = (frac - 0.82) / 0.18;
                   const smoothT = t * t * (3 - 2 * t);
-                  const currA = Math.min(1, (1 - smoothT) * 2) * newActionAlpha;
-                  const nextA = Math.min(1, smoothT * 2) * newActionAlpha;
-                  drawCell(currIndex, currA);
-                  drawCell(nextIndex, nextA);
+                  drawCell(currIndex, newActionAlpha);
+                  drawCell(nextIndex, smoothT * newActionAlpha);
                 } else {
                   drawCell(currIndex, newActionAlpha);
                 }
