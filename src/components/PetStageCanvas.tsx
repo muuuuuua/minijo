@@ -51,10 +51,24 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
   const prevFrameCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevLiveCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  // Build a stable asset signature so changing opacity/speed/scale NEVER clears or reloads cached images!
+  const assetKey = [
+    pet.id,
+    pet.anchors.sitting ?? "",
+    pet.anchors.lying ?? "",
+    pet.anchors.sleeping ?? "",
+    ...Object.entries(pet.spriteSheets ?? {})
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}:${v.url}`),
+    ...Object.entries(pet.actionImages ?? {})
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}:${v}`),
+    pet.referencePhotos[0] ?? "",
+  ].join("|");
+
   // Preload any generated sprite sheets, anchor or per-action images for fast switching
   useEffect(() => {
     const cache = anchorImgCacheRef.current;
-    cache.clear();
     const bust = Date.now();
     const urls = [
       pet.anchors.sitting,
@@ -64,6 +78,13 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
       ...Object.values(pet.actionImages ?? {}),
       pet.referencePhotos[0],
     ].filter((u): u is string => Boolean(u));
+
+    const urlSet = new Set(urls);
+    for (const existingKey of Array.from(cache.keys())) {
+      if (!urlSet.has(existingKey)) {
+        cache.delete(existingKey);
+      }
+    }
 
     for (const url of urls) {
       if (!cache.has(url)) {
@@ -78,7 +99,7 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
         cache.set(url, img);
       }
     }
-  }, [pet]);
+  }, [assetKey]);
 
   useEffect(() => {
     if (!canvasGlRef.current) return;
@@ -331,23 +352,35 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
                   transitionStartRef.current > 0 &&
                   transElapsed < 220 &&
                   prevFrameCanvasRef.current;
-                const actionAlpha = inActionFade ? Math.min(1, transElapsed / 220) : 1;
+                const actionProgress = inActionFade ? Math.min(1, transElapsed / 220) : 1;
+                // Zero-flicker Porter-Duff crossfade: at least one layer is always at alpha = 1.0
+                // so overlapping opaque pixels stay strictly at 100% opacity with zero dip/flicker!
+                const prevActionAlpha = inActionFade
+                  ? Math.min(1, (1 - actionProgress) * 2)
+                  : 0;
+                const newActionAlpha = inActionFade
+                  ? Math.min(1, actionProgress * 2)
+                  : 1;
 
-                if (inActionFade && prevFrameCanvasRef.current) {
+                if (inActionFade && prevFrameCanvasRef.current && prevActionAlpha > 0.005) {
                   ctx.save();
-                  ctx.globalAlpha = 1 - actionAlpha;
+                  ctx.globalAlpha = prevActionAlpha;
                   ctx.drawImage(prevFrameCanvasRef.current, 0, 0, cw, ch);
                   ctx.restore();
                 }
 
-                if (smoothBlend && currIndex !== nextIndex && frac > 0.3) {
-                  // Smoothstep over the last 70% of each frame slot for silky 60fps transitions
-                  const t = (frac - 0.3) / 0.7;
+                if (smoothBlend && currIndex !== nextIndex && frac > 0.35) {
+                  // Zero-flicker 60fps crossfade over the last 65% of each frame slot:
+                  // First half: curr=1.0, next fades 0->1; Second half: next=1.0, curr fades 1->0.
+                  // Combined overlapping opacity is mathematically 1.000 at every instant!
+                  const t = (frac - 0.35) / 0.65;
                   const smoothT = t * t * (3 - 2 * t);
-                  drawCell(currIndex, (1 - smoothT * 0.65) * actionAlpha);
-                  drawCell(nextIndex, smoothT * actionAlpha);
+                  const currA = Math.min(1, (1 - smoothT) * 2) * newActionAlpha;
+                  const nextA = Math.min(1, smoothT * 2) * newActionAlpha;
+                  drawCell(currIndex, currA);
+                  drawCell(nextIndex, nextA);
                 } else {
-                  drawCell(currIndex, actionAlpha);
+                  drawCell(currIndex, newActionAlpha);
                 }
 
                 // Keep a lightweight snapshot of the live frame for next action-switch crossfade
