@@ -173,9 +173,9 @@ fn resolve_executable(cmd: &str) -> Option<String> {
 #[tauri::command]
 fn detect_local_ai_providers() -> Vec<LocalAiProvider> {
     let specs = [
-        ("agy", "Antigravity (本机已登录 · 支持 Nano Banana 精灵表)", "agy", true),
-        ("codex", "Codex Desktop / CLI (本机已登录)", "codex", true),
-        ("claude", "Claude Code CLI (本机已登录)", "claude", true),
+        ("agy", "Antigravity", "agy", true),
+        ("codex", "Codex Desktop / CLI", "codex", true),
+        ("claude", "Claude Code CLI", "claude", true),
         ("ollama", "Ollama 本地模型", "ollama", false),
     ];
 
