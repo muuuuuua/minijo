@@ -250,7 +250,14 @@ export const DesktopPetView: React.FC = () => {
       </div>
 
       {/* Pet Container */}
-      <div className="relative shrink-0" style={{ width: petSize, height: petSize }}>
+      <div
+        className="relative shrink-0 transition-opacity duration-150"
+        style={{
+          width: petSize,
+          height: petSize,
+          opacity: state.settings.petOpacity ?? 1,
+        }}
+      >
         <div
           style={{
             transform: state.settings.flipX ? "scaleX(-1)" : undefined,
@@ -260,6 +267,8 @@ export const DesktopPetView: React.FC = () => {
             pet={activePet}
             fsm={fsmRef.current}
             autoIdleBehavior={state.settings.autoIdleBehavior}
+            motionSpeed={state.settings.motionSpeed ?? 1}
+            smoothBlend={state.settings.smoothBlend ?? true}
             size={petSize}
             className="cursor-grab active:cursor-grabbing"
             onSnapshot={setSnapshot}

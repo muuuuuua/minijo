@@ -8,6 +8,8 @@ interface PetStageCanvasProps {
   pet: PetProfile;
   fsm: PetStateMachine;
   autoIdleBehavior: boolean;
+  motionSpeed?: number;
+  smoothBlend?: boolean;
   size?: number;
   className?: string;
   onSnapshot?: (snapshot: FSMStateSnapshot) => void;
@@ -22,6 +24,8 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
   pet,
   fsm,
   autoIdleBehavior,
+  motionSpeed = 1.0,
+  smoothBlend = true,
   size = 300,
   className = "",
   onSnapshot,
@@ -41,6 +45,11 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
   const pointerNormRef = useRef<{ x: number; y: number } | null>(null);
   const activeVideoSrcRef = useRef<string | null>(null);
   const lastOpaqueRef = useRef<boolean>(true);
+  const loopPhaseRef = useRef<number>(0);
+  const lastClipIdRef = useRef<string | null>(null);
+  const transitionStartRef = useRef<number>(0);
+  const prevFrameCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const prevLiveCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // Preload any generated sprite sheets, anchor or per-action images for fast switching
   useEffect(() => {
@@ -100,7 +109,8 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
                 pet.clips[id]
             )
           );
-      fsm.tick(dt, autoIdleBehavior, autoActions, pet.species);
+      const speed = Math.max(0.25, Math.min(2.5, motionSpeed));
+      fsm.tick(dt * speed, autoIdleBehavior, autoActions, pet.species);
       const snapshot = fsm.getSnapshot();
 
       if (onSnapshot && now - lastSnapshotEmit > 90) {
@@ -211,12 +221,16 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
 
               if (sheetEntry && sheetImg && sheetImg.complete && sheetImg.naturalWidth > 0) {
                 const totalFrames = sheetEntry.cols * sheetEntry.rows;
-                let frameIndex: number;
+                let exactFrame: number;
+                let currIndex: number;
+                let nextIndex: number;
+                let frac = 0;
+
                 if (snapshot.activeStep.isLoop) {
                   const isCalmIdle =
                     clipId === "idle_sit" || clipId === "idle_lie" || clipId === "idle_sleep";
                   const isDragRun = clipId === "drag_right" || clipId === "drag_left";
-                  const fps =
+                  const baseFps =
                     clipId === "idle_lie" && totalFrames >= 8
                       ? 4.5
                       : isCalmIdle
@@ -231,20 +245,48 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
                       ? 2.8
                       : 3.2;
 
-                  frameIndex = Math.floor((now / 1000) * fps) % totalFrames;
+                  loopPhaseRef.current =
+                    (loopPhaseRef.current + (dt / 1000) * baseFps * speed) % totalFrames;
+                  exactFrame = loopPhaseRef.current;
+                  currIndex = Math.floor(exactFrame) % totalFrames;
+                  nextIndex = (currIndex + 1) % totalFrames;
+                  frac = exactFrame - Math.floor(exactFrame);
                 } else {
-                  frameIndex = Math.min(
-                    totalFrames - 1,
-                    Math.floor(snapshot.progress * totalFrames)
-                  );
+                  exactFrame = snapshot.progress * totalFrames;
+                  currIndex = Math.min(totalFrames - 1, Math.floor(exactFrame));
+                  nextIndex = Math.min(totalFrames - 1, currIndex + 1);
+                  frac = currIndex < totalFrames - 1 ? exactFrame - Math.floor(exactFrame) : 0;
                 }
-                const col = frameIndex % sheetEntry.cols;
-                const row = Math.floor(frameIndex / sheetEntry.cols);
+
                 const cellW = sheetImg.naturalWidth / sheetEntry.cols;
                 const cellH = sheetImg.naturalHeight / sheetEntry.rows;
 
                 const cw = ctx.canvas.width;
                 const ch = ctx.canvas.height;
+
+                // Capture previous action's last rendered canvas for smooth 220ms action-switch crossfade
+                if (smoothBlend) {
+                  if (lastClipIdRef.current !== null && lastClipIdRef.current !== clipId) {
+                    if (prevLiveCanvasRef.current) {
+                      if (!prevFrameCanvasRef.current) {
+                        prevFrameCanvasRef.current = document.createElement("canvas");
+                      }
+                      prevFrameCanvasRef.current.width = cw;
+                      prevFrameCanvasRef.current.height = ch;
+                      const pctx = prevFrameCanvasRef.current.getContext("2d");
+                      if (pctx) {
+                        pctx.clearRect(0, 0, cw, ch);
+                        pctx.drawImage(prevLiveCanvasRef.current, 0, 0, cw, ch);
+                      }
+                      transitionStartRef.current = now;
+                    }
+                  }
+                  lastClipIdRef.current = clipId;
+                } else {
+                  lastClipIdRef.current = clipId;
+                  transitionStartRef.current = 0;
+                }
+
                 ctx.clearRect(0, 0, cw, ch);
 
                 ctx.save();
@@ -268,13 +310,64 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
                 const drawH = aspect >= 1 ? maxDim / aspect : maxDim;
                 const dx = (cw - drawW) / 2;
                 const dy = ch * 0.88 - drawH;
-                ctx.save();
-                if (sheetShouldMirror) {
-                  ctx.translate(cw, 0);
-                  ctx.scale(-1, 1);
+
+                const drawCell = (idx: number, alpha: number) => {
+                  if (alpha <= 0.005) return;
+                  const c = idx % sheetEntry.cols;
+                  const r = Math.floor(idx / sheetEntry.cols);
+                  ctx.save();
+                  ctx.globalAlpha = alpha;
+                  if (sheetShouldMirror) {
+                    ctx.translate(cw, 0);
+                    ctx.scale(-1, 1);
+                  }
+                  ctx.drawImage(sheetImg, c * cellW, r * cellH, cellW, cellH, dx, dy, drawW, drawH);
+                  ctx.restore();
+                };
+
+                const transElapsed = now - transitionStartRef.current;
+                const inActionFade =
+                  smoothBlend &&
+                  transitionStartRef.current > 0 &&
+                  transElapsed < 220 &&
+                  prevFrameCanvasRef.current;
+                const actionAlpha = inActionFade ? Math.min(1, transElapsed / 220) : 1;
+
+                if (inActionFade && prevFrameCanvasRef.current) {
+                  ctx.save();
+                  ctx.globalAlpha = 1 - actionAlpha;
+                  ctx.drawImage(prevFrameCanvasRef.current, 0, 0, cw, ch);
+                  ctx.restore();
                 }
-                ctx.drawImage(sheetImg, col * cellW, row * cellH, cellW, cellH, dx, dy, drawW, drawH);
-                ctx.restore();
+
+                if (smoothBlend && currIndex !== nextIndex && frac > 0.3) {
+                  // Smoothstep over the last 70% of each frame slot for silky 60fps transitions
+                  const t = (frac - 0.3) / 0.7;
+                  const smoothT = t * t * (3 - 2 * t);
+                  drawCell(currIndex, (1 - smoothT * 0.65) * actionAlpha);
+                  drawCell(nextIndex, smoothT * actionAlpha);
+                } else {
+                  drawCell(currIndex, actionAlpha);
+                }
+
+                // Keep a lightweight snapshot of the live frame for next action-switch crossfade
+                if (smoothBlend) {
+                  if (!prevLiveCanvasRef.current) {
+                    prevLiveCanvasRef.current = document.createElement("canvas");
+                  }
+                  if (
+                    prevLiveCanvasRef.current.width !== cw ||
+                    prevLiveCanvasRef.current.height !== ch
+                  ) {
+                    prevLiveCanvasRef.current.width = cw;
+                    prevLiveCanvasRef.current.height = ch;
+                  }
+                  const lctx = prevLiveCanvasRef.current.getContext("2d");
+                  if (lctx) {
+                    lctx.clearRect(0, 0, cw, ch);
+                    lctx.drawImage(ctx.canvas, 0, 0);
+                  }
+                }
               } else if (
                 (clipId === "dangle" || clipId === "drag_left" || clipId === "drag_right") &&
                 pet.spriteSheets?.idle_sit
@@ -349,7 +442,7 @@ export const PetStageCanvas: React.FC<PetStageCanvasProps> = ({
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [pet, fsm, autoIdleBehavior, onSnapshot]);
+  }, [pet, fsm, autoIdleBehavior, motionSpeed, smoothBlend, onSnapshot]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();

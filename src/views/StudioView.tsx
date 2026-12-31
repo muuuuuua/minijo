@@ -966,16 +966,23 @@ export const StudioView: React.FC = () => {
                         </div>
                       )}
                     </div>
-                    <PetStageCanvas
-                      pet={activePet}
-                      fsm={fsmRef.current}
-                      autoIdleBehavior={state.settings.autoIdleBehavior}
-                      size={240}
-                      className="cursor-pointer"
-                      onSnapshot={setSnapshot}
-                      onClickPet={() => triggerPreviewAndDesktop("wave")}
-                      onDoubleClickPet={() => triggerPreviewAndDesktop("head_pat")}
-                    />
+                    <div
+                      className="transition-opacity duration-150"
+                      style={{ opacity: state.settings.petOpacity ?? 1 }}
+                    >
+                      <PetStageCanvas
+                        pet={activePet}
+                        fsm={fsmRef.current}
+                        autoIdleBehavior={state.settings.autoIdleBehavior}
+                        motionSpeed={state.settings.motionSpeed ?? 1}
+                        smoothBlend={state.settings.smoothBlend ?? true}
+                        size={240}
+                        className="cursor-pointer"
+                        onSnapshot={setSnapshot}
+                        onClickPet={() => triggerPreviewAndDesktop("wave")}
+                        onDoubleClickPet={() => triggerPreviewAndDesktop("head_pat")}
+                      />
+                    </div>
                   </div>
 
                   {/* FSM Transition Path Visualizer */}
@@ -1950,7 +1957,74 @@ export const StudioView: React.FC = () => {
                   />
                 </div>
 
+                <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">
+                      宠物不透明度 ({Math.round((state.settings.petOpacity ?? 1) * 100)}%)
+                    </div>
+                    <div className="text-[11px] text-stone-500">
+                      放大桌宠时可以适当调淡透明度，避免遮挡背后视线
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="range"
+                      min={0.2}
+                      max={1.0}
+                      step={0.05}
+                      value={state.settings.petOpacity ?? 1}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        updateAndSave((prev) => ({
+                          ...prev,
+                          settings: { ...prev.settings, petOpacity: val },
+                        }));
+                      }}
+                      className="w-40 accent-orange-500"
+                    />
+                    <span className="w-10 text-right text-xs font-semibold text-orange-600 tabular-nums">
+                      {Math.round((state.settings.petOpacity ?? 1) * 100)}%
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">
+                      动作柔和节奏 ({(state.settings.motionSpeed ?? 1).toFixed(1)}x)
+                    </div>
+                    <div className="text-[11px] text-stone-500">
+                      调节整体动作快慢（默认 1.0x，调低更舒缓柔和，调高更活泼）
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="range"
+                      min={0.3}
+                      max={2.0}
+                      step={0.1}
+                      value={state.settings.motionSpeed ?? 1}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        updateAndSave((prev) => ({
+                          ...prev,
+                          settings: { ...prev.settings, motionSpeed: val },
+                        }));
+                      }}
+                      className="w-40 accent-orange-500"
+                    />
+                    <span className="w-10 text-right text-xs font-semibold text-orange-600 tabular-nums">
+                      {(state.settings.motionSpeed ?? 1).toFixed(1)}x
+                    </span>
+                  </div>
+                </div>
+
                 {[
+                  {
+                    key: "smoothBlend" as const,
+                    title: "60fps 柔和丝滑帧融合",
+                    desc: "开启后帧与帧之间、动作切换时自动平滑渐隐融合，告别生硬跳变",
+                  },
                   {
                     key: "alwaysOnTop" as const,
                     title: "桌面始终置顶",

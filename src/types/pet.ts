@@ -141,6 +141,9 @@ export interface MiniJoSettings {
   videoModel: string;
   activePetId: string;
   petScale: number; // 0.6 - 1.6
+  petOpacity: number; // 0.2 - 1.0
+  motionSpeed: number; // 0.3 - 2.0
+  smoothBlend: boolean; // 60fps frame & action crossfade
   flipX: boolean;
   alwaysOnTop: boolean;
   clickThrough: boolean;
