@@ -1,0 +1,17 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/tools/vision_cutout
+
+# IDE & OS metadata (prevents leaking local paths like /Users/...)
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*.swo
+
+# Local secrets & exported personal pet bundles
+.env
+.env.*
+*.zip
