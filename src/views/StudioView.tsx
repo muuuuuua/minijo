@@ -920,13 +920,7 @@ export const StudioView: React.FC = () => {
 
           {/* Active Pet Mini Card */}
           <div className="p-3 rounded-xl bg-orange-50/80 border border-orange-200/60 space-y-1.5 mt-4">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-stone-500">当前桌面陪伴</span>
-              <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                离线就绪
-              </span>
-            </div>
+            <div className="text-xs text-stone-500">当前桌面陪伴</div>
             <div className="font-bold text-stone-900 text-sm">{activePet.name}</div>
             <div className="text-[11px] text-stone-500 line-clamp-2">{activePet.breed}</div>
           </div>
