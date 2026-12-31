@@ -12,6 +12,8 @@
 
 ## 构建与运行
 
+### macOS / Linux
+
 ```bash
 # 开发模式运行
 ./build.sh dev
@@ -22,3 +24,18 @@
 # 清理构建产物
 ./build.sh clean
 ```
+
+### Windows
+
+```powershell
+# 开发模式运行（CMD / PowerShell 均适用）
+.\build.bat dev
+
+# 打包 Windows 安装包 (.msi / .exe)
+.\build.bat
+
+# 清理构建产物
+.\build.bat clean
+```
+
+> 也可直接使用 PowerShell 脚本：`.\build.ps1 [build|dev|clean]`。Windows 编译需已安装 Node.js、pnpm、Rust（MSVC 工具链）及 Visual Studio C++ Build Tools。
